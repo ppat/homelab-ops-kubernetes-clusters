@@ -34,7 +34,7 @@ spec:
           terminationGracePeriodSeconds: 900
           containers:
           - name: verify
-            image: docker.io/ppatlabs/health-canary:0.1.0@sha256:46ed0801c955d5f012ee0c19d4bf29169f610851732ce5c18111637246b2b62f
+            image: docker.io/ppatlabs/health-canary:0.1.0@sha256:a00b5bfc885684ae71f57ffbadc1f2ce3f139bf76d6cad7b77d9eaf5fef88cf3
             command: ["bash", "/scripts/verify-longhorn.sh"]
             env:
             - name: NAMESPACE
