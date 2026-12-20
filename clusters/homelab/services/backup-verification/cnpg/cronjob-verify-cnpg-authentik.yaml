@@ -41,7 +41,7 @@ spec:
           terminationGracePeriodSeconds: 900
           containers:
           - name: verify
-            image: docker.io/ppatlabs/health-canary:0.1.0@sha256:46ed0801c955d5f012ee0c19d4bf29169f610851732ce5c18111637246b2b62f
+            image: docker.io/ppatlabs/health-canary:0.1.0@sha256:0d555b40eee83ae5e057a0323b16783a749346962a86c7374d1fc649deb9f16b
             command: ["bash", "/scripts/verify-cnpg.sh"]
             env:
             - name: NAMESPACE
