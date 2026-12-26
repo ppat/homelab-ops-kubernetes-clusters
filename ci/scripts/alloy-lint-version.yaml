@@ -9,4 +9,4 @@
 # the newest release: `alloy validate` is only evidence if it is the same binary that
 # will load the config.
 # renovate: datasource=docker depName=grafana/alloy
-version: "v1.18.1"
+version: "v1.23.0"
