@@ -129,7 +129,7 @@ jobs:
         fi
 
     - name: Validate Kubernetes Manifests
-      uses: ppat/validate-kubernetes-manifests@d89193974c9608bd921527dce41db9b057b8d293 # v0.1.14
+      uses: ppat/validate-kubernetes-manifests@5276bfcc0175f6e0f7e9eaf458a39b69143eb94d # v0.1.15
       with:
         files: ${{ steps.format-files.outputs.files_json }}
         pkg-include: '["clusters/*"]'
