@@ -4,8 +4,8 @@
 # deleting a PVC on it leaves the PV Released and the underlying Longhorn volume intact --
 # the next PVC on the same name provisions a *brand new* volume, and the old one just sits
 # there. For a PVC that's supposed to be genuinely disposable (the sandbox VMs' weekly
-# destroy-and-rebuild -- see homelab-ops-kubernetes-experiments,
-# experiments/apps/sandbox-lifecycle/), that leaks storage forever, silently, in a fixed
+# destroy-and-rebuild -- see homelab-ops-kubernetes-apps,
+# apps/subsystems/sandbox/vm-rebuild/), that leaks storage forever, silently, in a fixed
 # amount per cycle. Retain was always the wrong policy for a PVC whose own manifest
 # documents itself as deliberately disposable; this class makes that policy match the
 # intent instead of relying on every consuming PVC to route around it.

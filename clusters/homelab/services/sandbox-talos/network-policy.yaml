@@ -278,7 +278,7 @@ spec:
 # is not exempt from an ingress policy once default-deny plus any ingress-admitting rule
 # selects a pod -- every client has to be listed explicitly, including ones that live right
 # next to the target. Concretely, that gap denied
-# homelab-ops-kubernetes-experiments/experiments/apps/sandbox-talos/lifecycle/bootstrap-job.yaml's
+# the bootstrap Job's (now apps-sandbox's talos-vm-lifecycle/cronjob-bootstrap-talos-vm.yaml)
 # `talosctl bootstrap` call (port 50000, surfaced as `connection refused` -- this stack's
 # kube-router REJECTs a denied packet rather than dropping it, indistinguishable at the
 # TCP level from a closed port) and would equally have denied

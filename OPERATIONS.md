@@ -496,20 +496,19 @@ first, then let `infra-virtualization-core` reconcile.
 
 ## Runbook: build and publish the Talos containerDisk
 
-Moved to the experiments repo, right next to the VM it builds for and the VM it actually runs
-on — it was VM-specific operational procedure (which artifact to build, which tool converts
+Lives with image-builder in the experiments repo — it was VM-specific operational procedure (which artifact to build, which tool converts
 it, why qcow2, where the build tooling lives), not node-level or cluster-wide, so it doesn't
 belong in this file (see this file's own opening paragraph).
 
 - **The runbook and its reasoning:**
-  [`experiments/apps/sandbox-talos/OPERATIONS.md`](https://github.com/ppat/homelab-ops-kubernetes-experiments/blob/main/experiments/apps/sandbox-talos/OPERATIONS.md)
+  [`experiments/apps/image-builder/README.md`](https://github.com/ppat/homelab-ops-kubernetes-experiments/blob/main/experiments/apps/image-builder/README.md)
 - **The runnable task itself** (`mise run build-containerdisk`), not a script in a fence:
   [`experiments/apps/image-builder/mise.toml`](https://github.com/ppat/homelab-ops-kubernetes-experiments/blob/main/experiments/apps/image-builder/mise.toml)
   — it lives in `image-builder/`, not `sandbox-talos/`, and the primary way it runs today is
   in-cluster via that module's `CronJob`; the by-hand run on the Docker VM is the fallback
-- **Where it actually runs, and why**, plus the mise base/per-use-case split and the per-build
-  setup sequence:
-  [`experiments/apps/docker-host/OPERATIONS.md`](https://github.com/ppat/homelab-ops-kubernetes-experiments/blob/main/experiments/apps/docker-host/OPERATIONS.md)
+- **Operating the sandbox VMs themselves** (rebuilds, keys, Talos stand-up and recovery):
+  the per-component `OPERATIONS.md` files of
+  [`apps/subsystems/sandbox`](https://github.com/ppat/homelab-ops-kubernetes-apps/tree/main/apps/subsystems/sandbox)
 
 ## Runbook: verify the sandbox NetworkPolicy falsifiability probes before/after rollout
 
@@ -804,8 +803,8 @@ pre-explained here so it reads as expected behavior, not a bug to debug.
 subject to that NetworkPolicy: containerd's CRI implementation enters the *pod's own*
 network namespace and dials `localhost`, so it never reaches the veth where policy is
 enforced. Target the VM's `virt-launcher` pod directly by the KubeVirt label
-`vm.kubevirt.io/name=<vm-name>` — the VM workload manifests live in the experiments repo
-and are deployed, and the VM names are `talos-vm` and `docker-vm`.
+`vm.kubevirt.io/name=<vm-name>` — the VM workload manifests live in the apps repo's
+`apps-sandbox` module, and the VM names are `talos-vm` and `docker-vm`.
 
 **Not `kubevirt.io/domain`, which is an annotation on that pod, not a label** — measured on
 both live `virt-launcher` pods. `-l kubevirt.io/domain=talos-vm` therefore matches nothing
