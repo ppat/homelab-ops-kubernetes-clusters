@@ -14,8 +14,8 @@
 # role-sandbox-talos.yaml's copy of this grant -- so this is transitively "run any pod in
 # sandbox-lifecycle", not just "trigger provision-agent-admin". State plainly what that
 # adds that role-sandbox-talos.yaml's grant didn't: provision-agent-admin's own
-# ServiceAccount (homelab-ops-kubernetes-experiments, sandbox-talos/lifecycle/agent-admin-
-# credentials.yaml) holds `get`/`patch` on exactly one Secret
+# ServiceAccount (homelab-ops-kubernetes-apps, apps/subsystems/sandbox/talos-vm-lifecycle/
+# agent-admin-credentials.yaml) holds `get`/`patch` on exactly one Secret
 # (`sandbox-lifecycle/sandbox-talos-agent-admin`) -- nothing stops a Job created under this
 # grant from setting `serviceAccountName: provision-agent-admin` on its own pod spec (pod
 # creation does not gate which ServiceAccount a namespace's own pods may request), so full

@@ -41,6 +41,7 @@ links below into the [apps repo](https://github.com/ppat/homelab-ops-kubernetes-
 | [media](https://github.com/ppat/homelab-ops-kubernetes-apps/blob/main/apps/subsystems/media/README.md) | `apps-media` | Agregarr, Plex, Jellyfin, FreeTube, Tautulli |
 | [misc](https://github.com/ppat/homelab-ops-kubernetes-apps/blob/main/apps/subsystems/misc/README.md) | `apps-misc` | Maddy (SMTP relay) |
 | [obsidian-vault](https://github.com/ppat/homelab-ops-kubernetes-apps/blob/main/apps/subsystems/obsidian-vault/README.md) | `apps-obsidian-vault` | A git-backed Obsidian knowledge vault: headless Obsidian holding the only read-write mount on the vault content, two scope-separated MCP servers that are its only network write path, a NATS JetStream broker carrying the durable work queue (reachable off-cluster over TLS for producers outside this cluster), the batch consumer that drains it, a scheduled git committer, and an exporter that independently asserts the vault actually opened. Depends on `apps-ai` for the LiteLLM gateway that fronts the MCP servers and that the batch consumer routes every read and write through |
+| [sandbox](https://github.com/ppat/homelab-ops-kubernetes-apps/blob/main/apps/subsystems/sandbox/README.md) | `apps-sandbox` | Two disposable KubeVirt VMs (a Docker host and a single-node Talos cluster) that workspaces and AI agents get write access to, plus their bootstrap, reset, credential and weekly rebuild CronJobs. Depends on the `services/sandbox-*` Kustomizations below for its namespaces, NetworkPolicies and rebuild RBAC |
 
 ## Cluster-specific services
 
@@ -63,7 +64,7 @@ for the general pattern.
 | `services/nas-object-store-trial/` | Two `CronJob`s that write evidence into the one database and the one volume taking part in the MinIO→versitygw object-store trial, so the end-of-trial restores can be checked against something whose survival is a *necessary consequence* of the data having survived rather than against a status field. Hourly: one row carrying `pg_current_wal_lsn()` into a `campaign_sentinel` schema of its own, which supplies the restore's recovery target, the proof that every WAL segment up to it was served back, and the control proving the target bound at all. Nightly at 23:55 UTC, five minutes ahead of the volume's 00:00 backup: a dated sentinel file plus `.campaign-manifest.txt`, a digest of every file in the volume — the only detector for a dropped Longhorn `Blocks[]` entry, which restores a zero-filled hole that nothing store-side can see. Trial-scoped; retire by deleting this directory |
 | `services/monitoring/` | Adds extra Grafana dashboards/providers and SNMP scrape targets (a NAS, a printer), picked up by name by `observability-core`'s Grafana and `observability-extra`'s SNMP Exporter respectively, plus alert rules for the NAS host's RAID, disk and system health and for the UniFi network's WAN, devices and controller (one of them, the failover to the backup WAN, is labelled for immediate delivery) |
 | `services/sandbox-docker/` | Isolated namespace for a `virtualization-core`-hosted VM running `dockerd`, so unprivileged `apps-coder` workspace pods have a real Docker Engine to point `DOCKER_HOST` at. A cluster-owned workload with its own `config-services-sandbox-docker` Kustomization, not picked up by `config-services` — see [DESIGN.md#the-services-directory](../../DESIGN.md#the-services-directory) |
-| `services/sandbox-lifecycle/` | Holds the RBAC (a dedicated `ServiceAccount` plus namespace-scoped `Role`s into `sandbox-docker`/`sandbox-talos`) that an external, scheduled process uses to destroy and rebuild those two VMs, kept in its own namespace so that neither sandbox namespace ever holds a credential that can reach this cluster's own API. (What AI agents get full write access to is the *guest* inside each sandbox VM; they hold no write access to this host cluster, in any namespace. This separation is what keeps that true even though the rebuild credential must reach the host API.) Same cluster-owned-workload pattern as `sandbox-docker/` above, via its own `config-services-sandbox-lifecycle` Kustomization, which additionally `dependsOn` `config-services-sandbox-docker`/`-talos` since its `Role`s target objects in those namespaces |
+| `services/sandbox-lifecycle/` | Holds the RBAC (a dedicated `ServiceAccount` plus namespace-scoped `Role`s into `sandbox-docker`/`sandbox-talos`) that `apps-sandbox`'s weekly rebuild CronJobs use to destroy and rebuild those two VMs, kept in its own namespace so that neither sandbox namespace ever holds a credential that can reach this cluster's own API. (What AI agents get full write access to is the *guest* inside each sandbox VM; they hold no write access to this host cluster, in any namespace. This separation is what keeps that true even though the rebuild credential must reach the host API.) Same cluster-owned-workload pattern as `sandbox-docker/` above, via its own `config-services-sandbox-lifecycle` Kustomization, which additionally `dependsOn` `config-services-sandbox-docker`/`-talos` since its `Role`s target objects in those namespaces |
 | `services/sandbox-talos/` | Isolated namespace for a `virtualization-core`-hosted single-node Talos VM whose *guest* cluster AI agents get full write access to (not this host cluster — see `sandbox-lifecycle/` above). Same cluster-owned-workload pattern as `sandbox-docker/` above, via its own `config-services-sandbox-talos` Kustomization |
 | `services/tailscale/` | Standalone subnet-router/exit-node config for the homelab LAN — `networking-extra` ships the Tailscale operator and its CRDs, but not an instance of them; this cluster provides its own |
 
@@ -101,6 +102,7 @@ flowchart TB
         homeauto[home-automation]:::apps
         media:::apps
         misc:::apps
+        sandbox:::apps
     end
 
     subgraph Owned["services/ (cluster-owned, not modules)"]
@@ -125,6 +127,7 @@ flowchart TB
     sboxtalos --> sec & net
     sboxlifecycle --> sec & net & sboxdocker & sboxtalos
     imgbuilder --> sec & net
+    sandbox --> sboxdocker & sboxtalos & sboxlifecycle
 
     Core --> Extra --> Apps
 ```

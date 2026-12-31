@@ -26,8 +26,8 @@
 # registry.k8s.io/kubectl image. That premise came from #227's weekly-rebuild CronJobs, which
 # were *specified* that way and never shipped that way (registry.k8s.io/kubectl turns out to
 # have no shell at all). Meanwhile the workload that actually landed here first --
-# homelab-ops-kubernetes-experiments' provision-agent-admin, moved into this namespace by
-# that repo's #230 -- had been written for sandbox-talos, where broad egress exists, and it
+# provision-agent-admin (now in homelab-ops-kubernetes-apps' apps-sandbox), moved here by
+# homelab-ops-kubernetes-experiments#230 -- had been written for sandbox-talos, where broad egress exists, and it
 # downloaded kubectl and talosctl at runtime. Nothing revisited this comment or these rules
 # when it moved. Result: the CronJob never had a single successful run, its PushSecret sat
 # Errored, and the Flux Kustomization governing that entire repo was held Ready=False for
