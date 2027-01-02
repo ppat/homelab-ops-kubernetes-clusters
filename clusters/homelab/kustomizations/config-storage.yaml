@@ -5,9 +5,9 @@ metadata:
   name: config-storage
   namespace: flux-system
 spec:
-  dependsOn:
-  - name: infra-storage-core
-    namespace: flux-system
+  # dependsOn:
+  # - name: infra-storage-core
+  #   namespace: flux-system
   interval: 15m0s
   path: ./clusters/homelab/storage
   # false keeps the removed MinIO objects running until they are hand-deleted.
