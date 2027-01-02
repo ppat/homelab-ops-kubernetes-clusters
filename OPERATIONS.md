@@ -494,6 +494,132 @@ indefinitely. From the outside that looks identical to a real failure
 assuming anything else is wrong. Run [Path A](#path-a--these-two-nodes-today)
 first, then let `infra-virtualization-core` reconcile.
 
+## Runbook: upgrade a node to Ubuntu 26.04
+
+**Why:** Ubuntu 26.04 changes two host behaviors that these k3s nodes depend on,
+and the release upgrade changes both without warning. The node comes back
+`Ready` and looks healthy. The damage shows up later as workload failures that
+point nowhere near the OS.
+
+| Change in 26.04 | What breaks if left alone |
+| --- | --- |
+| `/etc/sysctl.conf` is no longer read at boot. Only `/etc/sysctl.d/*.conf` is. | Every setting in `/etc/sysctl.conf` silently reverts to the kernel default on the next reboot. The first visible symptom is `too many open files` from inotify (kubelet log streaming, certificate file watchers) once `fs.inotify.max_user_instances` drops back to 128. |
+| The `apparmor` package ships confining profiles for common programs (`dig`, `nslookup`, `hostname`, the FRR daemons, and more) that attach by file path. | The kernel matches those paths inside container filesystems too and stacks the host profile on top of the container's own profile. The affected binary fails inside containers. See [AppArmor](#4-apparmor-disable-the-host-program-profiles) below for the signature. |
+
+Check which nodes still need this with `kubectl get nodes -o wide` (the
+`OS-IMAGE` column).
+
+### 1. Before the upgrade
+
+Upgrade one node at a time. Etcd has four members and needs three for quorum,
+so a second node restarting while one is down stops the control plane.
+
+- Confirm every node is `Ready` and none restarted k3s in the last few minutes.
+- `kubectl cordon <node>`, then
+  `kubectl drain <node> --ignore-daemonsets --delete-emptydir-data --timeout=5m`.
+- Expect the drain to leave some pods behind, and don't force them out.
+  - **Longhorn `instance-manager`:** its PodDisruptionBudget protects every engine and replica on the node.
+  - **CNPG primaries:** their PodDisruptionBudgets block eviction. Evicting one forces a failover for nothing.
+  - **CNPG instances on `sc-longhorn-local-non-replicated` volumes:** these can only run on this node. If evicted they stay `Pending` until the node is uncordoned. Their data is untouched.
+
+### 2. Upgrade
+
+Run the release upgrade and reboot as usual. Then do steps 3 to 5 before
+uncordoning.
+
+### 3. Sysctl: move settings into `/etc/sysctl.d/`
+
+The file below carries the node baseline over from `/etc/sysctl.conf`. Diff it
+against the node's own `/etc/sysctl.conf` first in case that node has extra
+settings.
+
+```bash
+cat >/etc/sysctl.d/90-homelab.conf <<'CONF'
+net.ipv4.ip_forward = 1
+net.ipv6.conf.all.forwarding = 1
+fs.inotify.max_user_watches = 1048576
+fs.inotify.max_user_instances = 1048576
+net.ipv4.udp_rmem_min = 8192
+net.ipv4.udp_wmem_min = 8192
+net.core.rmem_max = 16777216
+net.core.wmem_max = 16777216
+net.core.rmem_default = 16777216
+net.core.wmem_default = 16777216
+vm.swappiness = 0
+vm.nr_hugepages = 1024
+CONF
+sysctl --system >/dev/null
+sysctl fs.inotify.max_user_instances vm.nr_hugepages   # expect 1048576 and 1024
+```
+
+- **Then remove the same lines from `/etc/sysctl.conf`,** so each setting lives in one place.
+- **Hugepages:** if `vm.nr_hugepages` reads below 1024, memory was already too fragmented to reserve them on a running system. A reboot fixes it.
+- **Inotify:** all root containers on a node share one inotify instance limit. That's why the 128 default runs out on a busy node.
+
+### 4. AppArmor: disable the host program profiles
+
+**Signature of the problem:** a program fails only inside containers, and the
+kernel log on the node shows a denial whose label has two parts joined by
+`//&`, for example:
+
+```text
+apparmor="DENIED" operation="signal" profile="cri-containerd.apparmor.d" ... peer="cri-containerd.apparmor.d//&dig"
+```
+
+The part after `//&` is the host profile that attached by path. With `dig` and
+`nslookup` the process prints `isc_app_shutdown() kill: Permission denied` and
+aborts, which fails any probe or script that runs them. Pi-hole's startup probe
+is one.
+
+**Fix:** disable every profile in `/etc/apparmor.d/` except the three the host
+needs. Container confinement doesn't come from this directory. containerd
+generates and loads `cri-containerd.apparmor.d` itself, and snap profiles live
+in `/var/lib/snapd/apparmor/`, so both stay in force.
+
+| Kept profile | Why |
+| --- | --- |
+| `usr.lib.snapd.snap-confine.real` | Snaps fail to start without it. |
+| `unprivileged_userns` | The kernel moves processes into it when they create user namespaces without root. Without it those calls may fail outright. |
+| `usr.sbin.rsyslogd` | Confines the host's own rsyslog. It has never matched container binaries. |
+
+```bash
+keep='usr.lib.snapd.snap-confine.real unprivileged_userns usr.sbin.rsyslogd'
+for p in /etc/apparmor.d/*; do
+  [ -f "$p" ] || continue   # skips abstractions/, tunables/, local/, disable/ and other directories
+  case " $keep " in *" $(basename "$p") "*) continue ;; esac
+  ln -sf "$p" /etc/apparmor.d/disable/
+  apparmor_parser -R "$p" 2>/dev/null
+done
+aa-status | sed -n '1,/processes/p'   # expect only the kept profiles, cri-containerd.apparmor.d and snap profiles
+```
+
+- **The disable symlinks are per file.** An `apparmor` package upgrade that adds a new profile makes that one active. Re-run the loop after `apparmor` upgrades and point releases.
+- **Removing the `apparmor` package instead is worse.** Without it, containerd runs every container unconfined, and `snapd` may depend on the package.
+
+### 5. Verify, then uncordon
+
+```bash
+sysctl fs.inotify.max_user_instances vm.nr_hugepages
+journalctl -k --since -10min | grep 'apparmor="DENIED"' | grep -F '//&' | tail -5   # expect nothing
+```
+
+If Pi-hole runs on this node, `kubectl -n dns exec deploy/pihole -c pihole -- dig +short @127.0.0.1 pi.hole`
+prints an address and exits cleanly. Then `kubectl uncordon <node>`.
+
+### Known open issue: signals inside one container
+
+This runbook doesn't fix it. On 26.04, `kernel.apparmor_restrict_unprivileged_unconfined=1`
+turns containerd's profile switch into a stack, so container processes carry
+the label `cri-containerd.apparmor.d//&unconfined`. The default profile that
+k3s's embedded containerd generates only allows signals to the unstacked name,
+so processes in the same container can't signal each other. Reported victims
+are PostgreSQL with worker-based IO and MetalLB's FRR reloads. The fix is
+[containerd#14487](https://github.com/containerd/containerd/pull/14487),
+tracked for k3s in [k3s-io/k3s#15079](https://github.com/k3s-io/k3s/issues/15079).
+Before upgrading the next node, check whether the k3s version in
+`clusters/homelab/cluster/kubernetes-version/server-upgrade.yaml` ships a
+containerd release that includes it.
+
 ## Runbook: build and publish the Talos containerDisk
 
 Moved to the experiments repo, right next to the VM it builds for and the VM it actually runs
