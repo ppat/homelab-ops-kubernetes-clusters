@@ -10,8 +10,8 @@ spec:
   dependsOn:
   - name: infra-security-core
     namespace: flux-system
-  - name: infra-storage-core
-    namespace: flux-system
+  # - name: infra-storage-core
+  #   namespace: flux-system
   - name: infra-kubernetes-core
     namespace: flux-system
   interval: 15m0s

@@ -8,10 +8,10 @@ spec:
   dependsOn:
   - name: infra-kubernetes-core
     namespace: flux-system
-  - name: infra-networking-core
-    namespace: flux-system
-  - name: infra-storage-core
-    namespace: flux-system
+  # - name: infra-networking-core
+  #   namespace: flux-system
+  # - name: infra-storage-core
+  #   namespace: flux-system
   interval: 15m0s
   path: ./infrastructure/subsystems/kubernetes-extra
   prune: true
